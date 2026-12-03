@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@vercel/analytics";
-import { Clapperboard, Mic2, PlayCircle, Radio, Smartphone } from "lucide-react";
+import { Clapperboard, Mic2, PlayCircle, Radio, ShoppingBag, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   adsensePublisherId,
@@ -11,6 +11,7 @@ import {
   shouldRequestNonPersonalizedAds,
   type AdPlacement
 } from "../lib/ads";
+import { amazonCategoryAds, amazonAffiliateDisclosure } from "../lib/amazon-ads";
 import type { AppSettings } from "../lib/types";
 
 declare global {
@@ -30,12 +31,20 @@ type HouseAd = {
   body: string;
   href: string;
   cta: string;
-  theme: "app" | "video" | "podcast" | "roping" | "daily" | "myrodeo";
+  theme: "amazon" | "app" | "video" | "podcast" | "roping" | "daily" | "myrodeo";
   icon: typeof Smartphone;
   imageUrl?: string;
+  accent?: string;
 };
 
 const houseAds: HouseAd[] = [
+  ...amazonCategoryAds.map((ad): HouseAd => ({
+    ...ad,
+    clickEvent: "Amazon Category Click",
+    theme: "amazon",
+    icon: ShoppingBag,
+    cta: "Shop on Amazon"
+  })),
   {
     clickEvent: "House Ad Click - MyRodeo",
     eyebrow: "MyRodeo",
@@ -203,7 +212,7 @@ export function GoogleAdSlot({
 
 function HouseAdSlot({ ad, className, placement }: { ad: HouseAd; className: string; placement: AdPlacement }) {
   function trackClick() {
-    track(ad.clickEvent, { placement });
+    track(ad.clickEvent, { placement, ...(ad.theme === "amazon" ? { category: ad.eyebrow } : {}) });
     if (ad.theme === "app" || ad.theme === "myrodeo") {
       track("App Store Click", {
         app: ad.theme === "app" ? "rodeo-daily" : "myrodeo",
@@ -214,6 +223,24 @@ function HouseAdSlot({ ad, className, placement }: { ad: HouseAd; className: str
 
   function trackMiddleClick(event: React.MouseEvent<HTMLAnchorElement>) {
     if (event.button === 1) trackClick();
+  }
+
+  if (ad.theme === "amazon") {
+    return (
+      <aside className={`google-ad-shell house-ad-shell amazon-ad-shell ${className}`} data-placement={placement} aria-label="Amazon affiliate advertisement" style={{ "--amazon-ad-accent": ad.accent } as React.CSSProperties}>
+        <span>Advertisement · Amazon</span>
+        <a className="house-ad-card amazon-ad-card" href={ad.href} onClick={trackClick} onAuxClick={trackMiddleClick} target="_blank" rel="sponsored noopener noreferrer">
+          <span className="house-ad-icon" aria-hidden="true"><ShoppingBag size={24} /></span>
+          <span className="house-ad-copy">
+            <strong>{ad.eyebrow}</strong>
+            <b>{ad.title}</b>
+            <em>{ad.body}</em>
+          </span>
+          <span className="house-ad-cta">{ad.cta}</span>
+        </a>
+        <p className="amazon-ad-disclosure">{amazonAffiliateDisclosure}</p>
+      </aside>
+    );
   }
 
   if (ad.theme === "myrodeo") {
@@ -289,4 +316,11 @@ function houseAdForPlacement(placement: AdPlacement) {
   };
 
   return houseAds[placementOrder[placement] % houseAds.length];
+}
+
+// Local gallery renders the same cards used in the live ad rotation.
+export function AmazonAdsPreview() {
+  return <>{houseAds.filter((ad) => ad.theme === "amazon").map((ad) => (
+    <HouseAdSlot key={ad.eyebrow} ad={ad} className="" placement="generalMediumRectangle" />
+  ))}</>;
 }

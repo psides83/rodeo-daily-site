@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { standingsSeasons } from "./standings-seasons";
 
 export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://www.prorodeoresults.app";
 
@@ -70,7 +71,7 @@ export function eventResultsAppHref(event: SeoResultEvent) {
   return `/?tab=results&event=${event.slug}`;
 }
 
-export const currentWorldStandingsSeason = "2026";
+export const currentWorldStandingsSeason = standingsSeasons().defaultYear;
 
 export function worldStandingsEventLink(event: SeoStandingEvent) {
   const association = event.code === "GB" || event.code === "LB" ? "wpra" : "prca";

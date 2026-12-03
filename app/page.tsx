@@ -1,5 +1,6 @@
 "use client";
 
+import { standingsSeasons } from "./lib/standings-seasons";
 import { AppStoreLink } from "./components/app-store-link";
 import { Calendar, CircleDollarSign, Download, ListOrdered, MonitorSmartphone, Newspaper, Search, Settings, ShieldCheck, Trophy, Users, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -24,7 +25,6 @@ import {
   fetchJson,
   mapAthleteSearchRows,
   mapBusinessJournalRows,
-  mapNfrStandings,
   mapPastChampions,
   mapPosition,
   mapRodeo,
@@ -49,7 +49,6 @@ import { applyAppTheme, defaultSettings, resolveAppearanceMode } from "./lib/the
 import type {
   ApiBusinessJournalResponse,
   ApiAthleteSearchResponse,
-  ApiNfrStandingsResponse,
   ApiPosition,
   ApiRodeo,
   AppSettings,
@@ -59,7 +58,6 @@ import type {
   EventName,
   LoadState,
   MoreSection,
-  NfrContestant,
   PastChampion,
   RodeoDetailSource,
   RodeoRow,
@@ -308,8 +306,12 @@ export default function Home() {
   const [standingEvent, setStandingEvent] = useState<EventName>("All Around");
   const [selectedCircuitId, setSelectedCircuitId] = useState(defaultCircuitId);
   const [standingYear, setStandingYear] = useState(currentWorldStandingsSeason);
+
+  useEffect(() => {
+    // Re-evaluate at page load, including when the static page was built last year.
+    setStandingYear(standingsSeasons().defaultYear);
+  }, []);
   const [resultEvent, setResultEvent] = useState<EventName>("Tie-Down Roping");
-  const [nfrEvent, setNfrEvent] = useState<EventName>("Bareback Riding");
   const [resultsDateRange, setResultsDateRange] = useState<DateRange>({ start: "", end: "" });
   const [scheduleDateRange, setScheduleDateRange] = useState<DateRange>({ start: "", end: "" });
   const [resultsPage, setResultsPage] = useState(1);
@@ -327,7 +329,6 @@ export default function Home() {
   const [scheduleRows, setScheduleRows] = useState<RodeoRow[]>([]);
   const [businessJournalRows, setBusinessJournalRows] = useState<BusinessJournalRow[]>([]);
   const [pastChampions, setPastChampions] = useState<PastChampion[]>([]);
-  const [nfrStandings, setNfrStandings] = useState<NfrContestant[]>([]);
   const [athleteSearchText, setAthleteSearchText] = useState("");
   const [athleteSearchRows, setAthleteSearchRows] = useState<AthleteSearchRow[]>([]);
   const [favoriteAthletes, setFavoriteAthletes] = useState<Record<number, SavedAthlete>>({});
@@ -345,7 +346,6 @@ export default function Home() {
   const [scheduleState, setScheduleState] = useState<LoadState>("idle");
   const [businessJournalState, setBusinessJournalState] = useState<LoadState>("idle");
   const [pastChampionsState, setPastChampionsState] = useState<LoadState>("idle");
-  const [nfrState, setNfrState] = useState<LoadState>("idle");
   const [athleteSearchState, setAthleteSearchState] = useState<LoadState>("idle");
   const standingsSearchText = activeTab === "Standings" ? searchText : "";
   const resultsSearchText = activeTab === "Results" ? searchText : "";
@@ -359,12 +359,12 @@ export default function Home() {
     if (activeTab === "Results") return `${resultEvent} Rodeo Results`;
     if (isScheduleViewActive) return "Upcoming Rodeos";
     if (moreSection === "favorites") return `${followedAthletes.length} followed athletes`;
-    if (moreSection === "nfr") return `${currentNfrSeasonLabel} ${nfrEvent} standings`;
+    if (moreSection === "nfr") return `${currentNfrSeasonLabel} standings and results`;
     if (moreSection === "listings") return "Rodeo business listings and schedule details";
     if (moreSection === "champions") return "Historic PRCA world champions";
     if (moreSection === "settings") return "Preferences and app info";
     return "More Features";
-  }, [activeTab, followedAthletes.length, isScheduleViewActive, moreSection, nfrEvent, resultEvent, selectedCircuitId, standingEvent, standingType, standingYear]);
+  }, [activeTab, followedAthletes.length, isScheduleViewActive, moreSection, resultEvent, selectedCircuitId, standingEvent, standingType, standingYear]);
 
   const searchPlaceholder = useMemo(() => {
     if (activeTab === "Standings") return "Search athletes...";
@@ -714,34 +714,6 @@ export default function Home() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    if (moreSection !== "nfr") return;
-
-    async function loadNfrStandings() {
-      setNfrState("loading");
-      try {
-        const params = new URLSearchParams({
-          resource: "nfr-standings",
-          event: eventCodes[nfrEvent]
-        });
-        const payload = await fetchJson<ApiNfrStandingsResponse>(`/api/rodeo?${params}`);
-        if (!cancelled) {
-          setNfrStandings(mapNfrStandings(payload));
-          setNfrState("loaded");
-        }
-      } catch {
-        if (!cancelled) setNfrState("error");
-      }
-    }
-
-    loadNfrStandings();
-    return () => {
-      cancelled = true;
-    };
-  }, [moreSection, nfrEvent]);
 
   const decoratedStandings = standingsRows.map((row) => ({
     ...row,
@@ -1120,10 +1092,6 @@ export default function Home() {
                   businessJournalState={businessJournalState}
                   pastChampions={pastChampions}
                   pastChampionsState={pastChampionsState}
-                  nfrEvent={nfrEvent}
-                  setNfrEvent={setNfrEvent}
-                  nfrStandings={nfrStandings}
-                  nfrState={nfrState}
                   athleteSearchText={athleteSearchText}
                   setAthleteSearchText={setAthleteSearchText}
                   athleteSearchRows={athleteSearchRows}

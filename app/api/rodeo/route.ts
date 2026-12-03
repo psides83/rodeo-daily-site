@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentNfrSeason } from "../../lib/nfr";
+import { nfrFeedUrl } from "../../lib/nfr";
 
 const baseUrl = "https://d1kfpvgfupbmyo.cloudfront.net/services/pro_rodeo.ashx/";
 const rodeoDataApiUrl = "https://rodeo-data-api.psides83.workers.dev";
@@ -74,8 +74,9 @@ export async function GET(request: Request) {
       return proxy(new URL("https://rodeo-data-api.psides83.workers.dev/v1/past-champions"));
     }
 
-    if (resource === "nfr-standings") {
-      return proxy(nfrStandingsUrl(searchParams));
+    if (resource === "nfr-standings" || resource === "nfr-results" || resource === "nfr-projections") {
+      const feed = resource === "nfr-results" ? "results" : resource === "nfr-projections" ? "projectedstandings" : "standings";
+      return proxy(nfrFeedUrl(feed, safeEvent(searchParams.get("event") ?? "BB")));
     }
 
     return NextResponse.json({ error: "Unknown rodeo resource" }, { status: 400 });
@@ -178,14 +179,6 @@ function daysheetUrl(searchParams: URLSearchParams) {
 
   const url = new URL("daysheet", baseUrl);
   url.searchParams.set("id", String(rodeoId));
-  return url;
-}
-
-function nfrStandingsUrl(searchParams: URLSearchParams) {
-  const event = safeEvent(searchParams.get("event") ?? "BB");
-  const url = new URL("https://d1kfpvgfupbmyo.cloudfront.net/services/nfr.ashx/standings");
-  url.searchParams.set("event", event === "TRHD" || event === "TRHL" ? "TR" : event);
-  url.searchParams.set("year", currentNfrSeason);
   return url;
 }
 

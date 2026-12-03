@@ -392,6 +392,7 @@ export type ApiAthleteBioResponse = {
 };
 
 export type ApiNfrStandingsResponse = {
+  error?: unknown;
   data?: {
     data?: ApiNfrContestant[];
   };

@@ -1,5 +1,6 @@
 "use client";
 
+import { standingsSeasons } from "../lib/standings-seasons";
 import { AppStoreLink } from "./app-store-link";
 import {
   ArrowLeft,
@@ -47,7 +48,6 @@ import type {
   EventName,
   LoadState,
   MoreSection,
-  NfrContestant,
   PastChampion,
   RodeoResultRound,
   RodeoResultRow,
@@ -77,7 +77,7 @@ import {
   standingTypeOptions,
   topChampionCounts
 } from "../lib/rodeo-data";
-import { currentNfrSeasonLabel } from "../lib/nfr";
+import { NfrStandingsView } from "./nfr-view";
 
 const athletePlaceholderImage = "/noimage.png";
 
@@ -113,18 +113,6 @@ const moreItems = [
     subtitle: "Preferences and app info"
   }
 ] satisfies Array<{ id: Exclude<MoreSection, "menu">; icon: LucideIcon; title: string; subtitle: string }>;
-
-const standingYears = ["2026", "2025", "2024", "2023", "2022", "2021", "2020"];
-const nfrEvents: EventName[] = [
-  "Bareback Riding",
-  "Steer Wrestling",
-  "Team Roping (Headers)",
-  "Team Roping (Heelers)",
-  "Saddle Bronc Riding",
-  "Tie-Down Roping",
-  "Barrel Racing",
-  "Bull Riding"
-];
 
 const athleteProfileTabs = ["Stats", "Results", "Career", "Highlights"] as const;
 type AthleteProfileTab = (typeof athleteProfileTabs)[number];
@@ -240,6 +228,10 @@ export function StandingsView({
   onOpenAthlete: (athlete: StandingRow) => void;
   toggleFavoriteAthlete: (athlete: StandingRow) => void;
 }) {
+  const [standingYears, setStandingYears] = useState(() => standingsSeasons().years);
+  useEffect(() => {
+    setStandingYears(standingsSeasons().years);
+  }, []);
   const availableStandingEvents = standingEventsForType(standingType);
   const showsEventFilter = standingTypeHasEvents(standingType);
   const selectedCircuit = circuits.find((circuit) => circuit.id === selectedCircuitId) ?? circuits[0];
@@ -291,7 +283,7 @@ export function StandingsView({
               </option>
             ))}
           </select>
-          <ChevronDown size={20} />
+          <ChevronDown size={20} aria-hidden="true" />
         </label>
       </section>
 
@@ -1103,10 +1095,6 @@ export function MoreView({
   businessJournalState,
   pastChampions,
   pastChampionsState,
-  nfrEvent,
-  setNfrEvent,
-  nfrStandings,
-  nfrState,
   athleteSearchText,
   setAthleteSearchText,
   athleteSearchRows,
@@ -1133,10 +1121,6 @@ export function MoreView({
   businessJournalState: LoadState;
   pastChampions: PastChampion[];
   pastChampionsState: LoadState;
-  nfrEvent: EventName;
-  setNfrEvent: (event: EventName) => void;
-  nfrStandings: NfrContestant[];
-  nfrState: LoadState;
   athleteSearchText: string;
   setAthleteSearchText: (value: string) => void;
   athleteSearchRows: AthleteSearchRow[];
@@ -1196,7 +1180,7 @@ export function MoreView({
   if (section === "nfr") {
     return (
       <SubViewShell title="NFR" onBack={() => setSection("menu")}>
-        <NfrStandingsView event={nfrEvent} setEvent={setNfrEvent} rows={nfrStandings} state={nfrState} />
+        <NfrStandingsView />
       </SubViewShell>
     );
   }
@@ -1251,83 +1235,6 @@ export function MoreView({
           <ExternalLink size={17} />
         </AppStoreLink>
       </div>
-    </div>
-  );
-}
-
-function NfrStandingsView({
-  event,
-  setEvent,
-  rows,
-  state
-}: {
-  event: EventName;
-  setEvent: (event: EventName) => void;
-  rows: NfrContestant[];
-  state: LoadState;
-}) {
-  const [sort, setSort] = useState("Average");
-  const sortedRows = [...rows].sort((left, right) => {
-    if (sort === "World Standings") {
-      return left.worldPlace === right.worldPlace ? left.averagePlace - right.averagePlace : left.worldPlace - right.worldPlace;
-    }
-    return left.averagePlace === right.averagePlace ? left.worldPlace - right.worldPlace : left.averagePlace - right.averagePlace;
-  });
-  const currentRound = sortedRows[0]?.currentRound;
-
-  return (
-    <div className="nfr-view">
-      <section className="app-card nfr-header-card">
-        <div className="nfr-header-main">
-          <div>
-            <h2>{currentNfrSeasonLabel}</h2>
-            <p>{event}</p>
-          </div>
-          <div className="nfr-header-actions">
-            <SelectChip label="Event" value={event} options={nfrEvents} onChange={(value) => setEvent(value as EventName)} />
-            <SelectChip label="Sort" value={sort} options={["Average", "World Standings"]} onChange={setSort} />
-          </div>
-        </div>
-        <div className="nfr-status-line">
-          {currentRound ? <span>{currentNfrSeasonLabel} through Round {currentRound}</span> : null}
-          <span>Sorted by {sort}</span>
-        </div>
-      </section>
-
-      {state === "loading" ? (
-        <LoadingState title="Loading NFR standings" />
-      ) : state === "error" ? (
-        <EmptyState title="NFR Standings Unavailable" subtitle="The NFR standings feed could not be loaded." icon={Trophy} />
-      ) : sortedRows.length > 0 ? (
-        <div className="nfr-card-list">
-          {sortedRows.map((contestant) => (
-            <article className="app-card nfr-contestant-card" key={contestant.id}>
-              <div className="nfr-contestant-main">
-                <span className="nfr-world-place">{contestant.worldPlace || "-"}</span>
-                <div>
-                  <h3>{contestant.name}</h3>
-                  <p>{contestant.averageDisplayValue}</p>
-                </div>
-              </div>
-              <div className="nfr-card-divider" />
-              <div className="nfr-round-columns">
-                {[contestant.rounds.slice(0, 5), contestant.rounds.slice(5)].map((rounds, index) => (
-                  <div className="nfr-round-column" key={index}>
-                    {rounds.map((round) => (
-                      <div className={round.pending ? "nfr-round pending" : "nfr-round"} key={round.round}>
-                        <span>Round {round.round}</span>
-                        <strong>{round.displayValue}</strong>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <EmptyState title="No NFR Standings Found" subtitle="Check back once rankings are posted for this event." icon={Trophy} />
-      )}
     </div>
   );
 }

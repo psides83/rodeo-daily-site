@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RodeoDailyLogoMark } from "../components/rodeo-views";
 import { eventCodes, mapNfrStandings } from "../lib/rodeo-data";
-import { currentNfrSeason, currentNfrSeasonLabel } from "../lib/nfr";
+import { currentNfrSeason, currentNfrSeasonLabel, nfrFeedUrl } from "../lib/nfr";
 import type { ApiNfrStandingsResponse, EventName, NfrContestant } from "../lib/types";
 import { absoluteUrl } from "../lib/seo";
 
-const nfrApiBaseUrl = "https://d1kfpvgfupbmyo.cloudfront.net/services/nfr.ashx/standings";
 const nfrEvents: Array<{ name: EventName; code: string }> = [
   { name: "Bareback Riding", code: eventCodes["Bareback Riding"] },
   { name: "Steer Wrestling", code: eventCodes["Steer Wrestling"] },
@@ -17,7 +16,7 @@ const nfrEvents: Array<{ name: EventName; code: string }> = [
   { name: "Bull Riding", code: eventCodes["Bull Riding"] }
 ];
 
-export const revalidate = 86400;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: `${currentNfrSeason} NFR Standings`,
@@ -167,9 +166,7 @@ async function fetchNfrEventGroups() {
 
 async function fetchNfrStandings(eventCode: string) {
   try {
-    const url = new URL(nfrApiBaseUrl);
-    url.searchParams.set("event", eventCode);
-    url.searchParams.set("year", currentNfrSeason);
+    const url = nfrFeedUrl("standings", eventCode);
     const response = await fetch(url, { next: { revalidate } });
     if (!response.ok) return [];
     const payload = (await response.json()) as ApiNfrStandingsResponse;

@@ -330,21 +330,22 @@ export function mapPastChampions(payload: PastChampion[]): PastChampion[] {
 }
 
 export function mapNfrStandings(payload: ApiNfrStandingsResponse): NfrContestant[] {
-  return (payload.data?.data ?? [])
+  if (payload.error || !Array.isArray(payload.data?.data)) throw new Error("NFR standings unavailable");
+  return payload.data.data
     .filter((contestant) => contestant.Id && contestant.ContestantId)
     .map((contestant) => {
-      const averagePlace = contestant.AveragePlace ?? 0;
-      const currentRound = contestant.CurrentGo ?? 0;
+      const averagePlace = Number(contestant.AveragePlace) || 0;
+      const currentRound = Math.min(10, Math.max(0, Number(contestant.CurrentGo) || 0));
       const eventType = cleanText(contestant.EventType);
       const isRoughStock = isRoughStockCode(eventType);
-      const averageScore = formatNfrResultDisplay(cleanText(contestant.AverageScore), isRoughStock);
+      const averageScore = formatNfrResultDisplay(String(contestant.AverageScore ?? "").trim(), isRoughStock);
       const firstName = cleanText(contestant.FirstName);
       const lastName = cleanText(contestant.LastName);
       const rounds = makeNfrRounds(contestant, currentRound, isRoughStock);
 
       return {
         id: contestant.Id ?? contestant.ContestantId ?? 0,
-        worldPlace: contestant.WorldPlace ?? 0,
+        worldPlace: Number(contestant.WorldPlace) || 0,
         currentRound,
         contestantId: contestant.ContestantId ?? 0,
         averagePlace,
@@ -352,7 +353,7 @@ export function mapNfrStandings(payload: ApiNfrStandingsResponse): NfrContestant
         eventType,
         imageUrl: normalizeAthleteImageUrl(contestant.SidearmPhotoUrl),
         name: `${firstName} ${lastName}`.trim() || "Unknown Athlete",
-        averageDisplayValue: `${ordinal(averagePlace)} in the AVG with ${averageScore || "-"} on ${rounds.filter((round) => round.hasResult).length}`,
+        averageDisplayValue: currentRound === 0 ? "Awaiting Round 1" : `${averagePlace > 0 ? ordinal(averagePlace) : "Unranked"} in the average · ${averageScore || "—"} on ${rounds.filter((round) => round.hasResult).length}`,
         rounds
       };
     });
@@ -763,12 +764,12 @@ function slugify(value: string) {
 function makeNfrRounds(contestant: ApiNfrContestant, currentRound: number, isRoughStock: boolean) {
   return Array.from({ length: 10 }, (_, index) => {
     const round = index + 1;
-    const result = cleanText(contestant[`Go${round}Result` as keyof ApiNfrContestant] as string | undefined);
-    const placeValue = cleanText(contestant[`Go${round}Place` as keyof ApiNfrContestant] as string | undefined);
+    const result = String(contestant[`Go${round}Result` as keyof ApiNfrContestant] ?? "").trim();
+    const placeValue = String(contestant[`Go${round}Place` as keyof ApiNfrContestant] ?? "").trim();
     const place = Number.parseInt(placeValue, 10);
     const pending = round > currentRound;
     const numericResult = Number.parseFloat(result);
-    const hasResult = Number.isFinite(numericResult) && numericResult !== 0;
+    const hasResult = !pending && Number.isFinite(numericResult) && numericResult > 0;
 
     return {
       round,
@@ -777,12 +778,10 @@ function makeNfrRounds(contestant: ApiNfrContestant, currentRound: number, isRou
       displayValue: pending
         ? "Pending"
         : hasResult
-          ? Number.isFinite(place)
+          ? Number.isFinite(place) && place > 0
             ? `${ordinal(place)} - ${formatNfrResultDisplay(result, isRoughStock)}`
             : formatNfrResultDisplay(result, isRoughStock)
-          : isRoughStock
-            ? "NS"
-            : "NT"
+          : !result ? "Awaiting result" : isRoughStock ? "No score" : "No time"
     };
   });
 }
