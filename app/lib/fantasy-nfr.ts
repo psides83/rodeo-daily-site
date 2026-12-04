@@ -13,7 +13,7 @@ export function validateTeam(team: FantasyTeam, roster: FantasyAthlete[]) {
   if (picks.some(a => !a)) throw new Error('Pick one contestant in each of the eight events.');
   if (picks.reduce((sum, a) => sum + a!.cost, 0) > fantasyCap) throw new Error('This team exceeds the $650,000 salary cap.');
 }
-export type FantasyPerformance = { Payoff?: number; Contestant?: { ContestantId?: number }[] };
+export type FantasyPerformance = { Payoff?: number; Place?: number; Score?: number | null; Time?: number | null; periodLabel?: string; Contestant?: { ContestantId?: number; FirstName?: string; LastName?: string }[] };
 export function fantasyEarnings(events: Record<string, Record<string, FantasyPerformance[]>>, round: string) {
   const totals: Record<string, number> = {};
   for (const [event, groups] of Object.entries(events)) {
