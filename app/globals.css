@@ -8958,3 +8958,10 @@ html[data-theme="dark"] .athlete-profile-hero-scrim {
     font-size: 0.6rem;
   }
 }
+
+.nfr-contestant-main .nfr-earnings-total {
+  margin-top: 8px;
+  color: var(--app-primary);
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
