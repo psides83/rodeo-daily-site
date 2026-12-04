@@ -5239,6 +5239,13 @@ html[data-theme="dark"] .detail-view-picker button.active {
   gap: 12px;
 }
 
+.result-round-list > .select-chip {
+  justify-self: start;
+  width: fit-content;
+  min-width: 178px;
+  max-width: 100%;
+}
+
 .result-round-card {
   display: grid;
   gap: 10px;
