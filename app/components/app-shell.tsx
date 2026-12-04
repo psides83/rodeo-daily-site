@@ -14,7 +14,11 @@ const primaryTabs = [
   { label: "More", href: "/?tab=more", icon: Settings }
 ];
 const desktopTabs = primaryTabs.filter((item) => item.label !== "More");
-const bottomTabs = primaryTabs.filter((item) => item.label !== "Schedule");
+const bottomTabs = [
+  ...primaryTabs.filter((item) => item.label !== "Schedule" && item.label !== "More"),
+  { label: "NFR", href: "/?tab=more&section=nfr", icon: Trophy },
+  { label: "More", href: "/?tab=more", icon: Settings }
+];
 
 const moreLinks = [
   { label: "Schedule", href: "/?tab=more&section=schedule", icon: Calendar },
@@ -27,7 +31,8 @@ const moreLinks = [
 
 export function AppShell({ title, subtitle, children }: { title?: string; subtitle?: string; children: ReactNode }) {
   const pathname = usePathname();
-  const activeTab = /results/.test(pathname) ? "Results"
+  const activeTab = pathname === "/nfr-standings" ? "NFR"
+    : /results/.test(pathname) ? "Results"
     : /standings|^\/athletes\//.test(pathname) ? "Standings"
     : pathname.startsWith("/schedule") ? "Schedule"
     : pathname.startsWith("/news") ? "News" : "More";
@@ -96,7 +101,7 @@ export function AppShell({ title, subtitle, children }: { title?: string; subtit
                 {bottomTabs.map((item) => {
                   const Icon = item.icon;
                   return (
-                    <Link className={(item.label === activeTab || (activeMore && item.label === "More")) ? "tab-button active" : "tab-button"} href={item.href} key={item.label}>
+                    <Link className={(item.label === activeTab || (activeMore && activeTab !== "NFR" && item.label === "More")) ? "tab-button active" : "tab-button"} href={item.href} key={item.label}>
                       <Icon size={21} />
                       <span>{item.label}</span>
                     </Link>

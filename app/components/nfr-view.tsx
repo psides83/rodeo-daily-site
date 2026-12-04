@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useLiveRefresh } from "../lib/use-live-refresh";
 import { currentNfrRodeoId, currentNfrSeasonLabel, officialNfrUrl } from "../lib/nfr";
 import { mapNfrStandings } from "../lib/rodeo-data";
 import type { ApiNfrStandingsResponse, NfrContestant } from "../lib/types";
@@ -20,7 +21,6 @@ export function NfrStandingsView() {
   const [view, setView] = useState<View>("Average");
   const [sort, setSort] = useState("Average");
   const [round, setRound] = useState(1);
-  const [refresh, setRefresh] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const cache = useRef(new Map<string, Snapshot>());
   const [status, setStatus] = useState<{ key: string; loading: boolean; error: boolean }>({ key: "", loading: true, error: false });
@@ -29,40 +29,37 @@ export function NfrStandingsView() {
   const loading = status.key !== key || status.loading;
   const error = status.key === key && status.error;
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const load = useCallback(async (signal: AbortSignal) => {
     setSnapshot(cache.current.get(key) ?? null);
     setStatus({ key, loading: true, error: false });
-    async function load() {
-      try {
-        const resource = view === "Average" ? "nfr-standings" : view === "Round Results" ? "nfr-results" : "nfr-projections";
-        const response = await fetch(`/api/rodeo?${new URLSearchParams({ resource, event })}`, { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error("Unavailable");
-        const feed = await response.json() as Feed<unknown>;
-        if (feed.error || feed.data?.data == null) throw new Error("Unavailable");
-        let value: Snapshot["value"];
-        if (view === "Round Results") {
-          const results = feed.data.data as Results;
-          if (Number(results.RodeoId) !== currentNfrRodeoId || (results.Events != null && typeof results.Events !== "object")) throw new Error("Wrong NFR");
-          value = results;
-          const rounds = Object.entries(results.Events?.[event] ?? {}).filter(([r, rows]) => Number(r) >= 1 && Number(r) <= 10 && rows.length > 0).map(([r]) => Number(r));
-          setRound(rounds.length ? Math.max(...rounds) : 1);
-        } else {
-          if (!Array.isArray(feed.data.data)) throw new Error("Unavailable");
-          value = view === "Average" ? mapNfrStandings(feed as ApiNfrStandingsResponse) : feed.data.data as Projection[];
-        }
-        if (controller.signal.aborted) return;
-        const next = { key, value, retrieved: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) };
-        cache.current.set(key, next);
-        setSnapshot(next);
-        setStatus({ key, loading: false, error: false });
-      } catch {
-        if (!controller.signal.aborted) setStatus({ key, loading: false, error: true });
+    try {
+      const resource = view === "Average" ? "nfr-standings" : view === "Round Results" ? "nfr-results" : "nfr-projections";
+      const response = await fetch(`/api/rodeo?${new URLSearchParams({ resource, event, _fresh: String(Date.now()) })}`, { signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Unavailable");
+      const feed = await response.json() as Feed<unknown>;
+      if (signal.aborted) return;
+      if (feed.error || feed.data?.data == null) throw new Error("Unavailable");
+      let value: Snapshot["value"];
+      if (view === "Round Results") {
+        const results = feed.data.data as Results;
+        if (Number(results.RodeoId) !== currentNfrRodeoId || (results.Events != null && typeof results.Events !== "object")) throw new Error("Wrong NFR");
+        value = results;
+        const rounds = Object.entries(results.Events?.[event] ?? {}).filter(([r, rows]) => Number(r) >= 1 && Number(r) <= 10 && rows.length > 0).map(([r]) => Number(r));
+        if (!cache.current.has(key)) setRound(rounds.length ? Math.max(...rounds) : 1);
+      } else {
+        if (!Array.isArray(feed.data.data)) throw new Error("Unavailable");
+        value = view === "Average" ? mapNfrStandings(feed as ApiNfrStandingsResponse) : feed.data.data as Projection[];
       }
+      if (signal.aborted) return;
+      const next = { key, value, retrieved: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) };
+      cache.current.set(key, next);
+      setSnapshot(next);
+      setStatus({ key, loading: false, error: false });
+    } catch {
+      if (!signal.aborted || signal.reason === "timeout") setStatus({ key, loading: false, error: true });
     }
-    load();
-    return () => controller.abort();
-  }, [key, event, view, refresh]);
+  }, [key, event, view]);
+  const refresh = useLiveRefresh(load);
 
   const standings = view === "Average" && active ? [...active.value as NfrContestant[]].sort((a, b) => ranked(sort === "Average" ? a.averagePlace : a.worldPlace) - ranked(sort === "Average" ? b.averagePlace : b.worldPlace) || a.name.localeCompare(b.name)) : [];
   const projections = view === "Projected World" && active ? [...active.value as Projection[]].sort((a, b) => ranked(a.WhatIfRank) - ranked(b.WhatIfRank) || `${a.LastName}`.localeCompare(`${b.LastName}`)) : [];
@@ -84,11 +81,11 @@ export function NfrStandingsView() {
       <div className="nfr-toolbar">
         {view === "Average" ? <label>Rank by<select value={sort} onChange={e => setSort(e.target.value)}><option>Average</option><option>World Standings</option></select></label> : null}
         {view === "Round Results" ? <label>Round<select value={round} onChange={e => setRound(Number(e.target.value))}>{Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 1}>Round {i + 1}</option>)}</select></label> : null}
-        <button type="button" className="nfr-refresh" disabled={loading} onClick={() => setRefresh(n => n + 1)}>{loading ? "Refreshing…" : "Refresh"}</button>
+        <button type="button" className="nfr-refresh" disabled={loading} onClick={() => void refresh()}>{loading ? "Refreshing…" : "Refresh"}</button>
       </div>
     </section>
     <div className="nfr-feed-status" aria-live="polite" role="status">
-      {active ? <span>{view === "Round Results" ? `Round ${round}` : currentRound > 0 ? `Results through Round ${currentRound}` : "Before Round 1"} · Retrieved {active.retrieved}</span> : null}
+      {active ? <span>{view === "Round Results" ? `Round ${round}` : currentRound > 0 ? `Results through Round ${currentRound}` : "Before Round 1"} · Checked {active.retrieved} · Refreshes every 10 seconds</span> : null}
       {error ? <p>Couldn’t refresh {view.toLowerCase()}.{active ? " Showing previously retrieved data for this event." : " Please try again."}</p> : null}
     </div>
     {loading && !active ? <div className="app-card nfr-empty" role="status">Loading {view.toLowerCase()}…</div> : !count ? <section className="app-card nfr-empty"><h3>{error ? "NFR feed unavailable" : view === "Round Results" ? `Round ${round} results coming soon` : "Standings coming soon"}</h3><p>{error ? "We couldn’t load the NFR feed. Use Refresh to try again." : "Qualifiers, rankings, and results will appear when the official feed posts them."}</p><a href={officialNfrUrl} target="_blank" rel="noreferrer">Official NFR schedule &amp; details</a></section> : null}

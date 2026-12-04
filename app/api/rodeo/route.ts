@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { nfrFeedUrl } from "../../lib/nfr";
+import { fetchRodeoResults } from "../../lib/rodeo-results";
 
 const baseUrl = "https://d1kfpvgfupbmyo.cloudfront.net/services/pro_rodeo.ashx/";
 const rodeoDataApiUrl = "https://rodeo-data-api.psides83.workers.dev";
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
     }
 
     if (resource === "results-rodeos") {
-      return proxy(rodeoListUrl(searchParams, "results"));
+      return proxy(rodeoListUrl(searchParams, "results"), true);
     }
 
     if (resource === "schedule") {
@@ -59,11 +60,13 @@ export async function GET(request: Request) {
     }
 
     if (resource === "rodeo-results") {
-      return proxy(rodeoResultsUrl(searchParams));
+      const rodeoId = safeNumber(searchParams.get("rodeoId"));
+      if (!rodeoId) throw new Error("Missing rodeoId");
+      return NextResponse.json(await fetchRodeoResults(rodeoId), { headers: liveHeaders });
     }
 
     if (resource === "daysheet") {
-      return proxy(daysheetUrl(searchParams));
+      return proxy(daysheetUrl(searchParams), true);
     }
 
     if (resource === "business-journal") {
@@ -76,13 +79,13 @@ export async function GET(request: Request) {
 
     if (resource === "nfr-standings" || resource === "nfr-results" || resource === "nfr-projections") {
       const feed = resource === "nfr-results" ? "results" : resource === "nfr-projections" ? "projectedstandings" : "standings";
-      return proxy(nfrFeedUrl(feed, safeEvent(searchParams.get("event") ?? "BB")));
+      return await proxy(nfrFeedUrl(feed, safeEvent(searchParams.get("event") ?? "BB")), true);
     }
 
     return NextResponse.json({ error: "Unknown rodeo resource" }, { status: 400 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to load rodeo data";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: message }, { status: 400, headers: resource?.startsWith("nfr-") ? liveHeaders : { "Cache-Control": "no-store" } });
   }
 }
 
@@ -164,15 +167,6 @@ function rodeoListUrl(searchParams: URLSearchParams, type: "results" | "schedule
   return url;
 }
 
-function rodeoResultsUrl(searchParams: URLSearchParams) {
-  const rodeoId = safeNumber(searchParams.get("rodeoId"));
-  if (!rodeoId) throw new Error("Missing rodeoId");
-
-  const url = new URL("results", baseUrl);
-  url.searchParams.set("rodeoid", String(rodeoId));
-  return url;
-}
-
 function daysheetUrl(searchParams: URLSearchParams) {
   const rodeoId = safeNumber(searchParams.get("rodeoId"));
   if (!rodeoId) throw new Error("Missing rodeoId");
@@ -182,7 +176,13 @@ function daysheetUrl(searchParams: URLSearchParams) {
   return url;
 }
 
-async function proxy(url: URL) {
+const liveHeaders = {
+  "Cache-Control": "no-store, max-age=0",
+  "CDN-Cache-Control": "no-store",
+  "Vercel-CDN-Cache-Control": "no-store"
+};
+
+async function proxy(url: URL, live = false) {
   const response = await fetch(url, {
     cache: "no-store",
     headers: {
@@ -194,13 +194,13 @@ async function proxy(url: URL) {
   if (!response.ok) {
     return NextResponse.json(
       { error: `Rodeo service returned ${response.status}` },
-      { status: response.status, headers: { "Cache-Control": "no-store" } }
+      { status: response.status, headers: live ? liveHeaders : { "Cache-Control": "no-store" } }
     );
   }
 
   const data = await response.json();
   return NextResponse.json(data, {
-    headers: {
+    headers: live ? liveHeaders : {
       // Keep browsers checking for updates; Vercel shares each public response for 24 hours.
       "Cache-Control": "public, max-age=0, must-revalidate",
       "Vercel-CDN-Cache-Control": "public, s-maxage=86400"

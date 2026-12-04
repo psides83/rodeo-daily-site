@@ -79,7 +79,11 @@ const tabs: AppTabItem[] = [
 ];
 
 const primaryDesktopTabs = tabs.filter((tab) => tab.label !== "More");
-const bottomTabs = tabs.filter((tab) => tab.label !== "Schedule");
+const bottomTabs: Array<AppTabItem | { label: "NFR"; icon: LucideIcon; section: "nfr" }> = [
+  ...tabs.filter((tab) => tab.label !== "Schedule" && tab.label !== "More"),
+  { label: "NFR", icon: Trophy, section: "nfr" },
+  { label: "More", icon: Settings }
+];
 
 const desktopMoreItems: Array<{ section: Exclude<MoreSection, "menu">; icon: LucideIcon; label: string }> = [
   { section: "schedule", icon: Calendar, label: "Schedule" },
@@ -1133,14 +1137,15 @@ export default function Home() {
                     }
                     return (
                       <button
-                        className={activeTab === tab.label ? "tab-button active" : "tab-button"}
+                        className={("section" in tab ? activeTab === "More" && moreSection === tab.section : activeTab === tab.label && !(tab.label === "More" && moreSection === "nfr")) ? "tab-button active" : "tab-button"}
                         key={tab.label}
                         onClick={() => {
                           if (searchExpanded && tab.label === activeTab) {
                             closeSearch();
                             return;
                           }
-                          selectTab(tab.label);
+                          if ("section" in tab) selectMoreSection(tab.section);
+                          else selectTab(tab.label);
                         }}
                       >
                         <Icon size={21} />

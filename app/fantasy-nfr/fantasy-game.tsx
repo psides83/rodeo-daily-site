@@ -61,7 +61,7 @@ export default function FantasyGame() {
       }
       setStored(data); setConnected(true);
       if (action === 'save') setTeam({ name: '', picks: {} as FantasyTeam['picks'] });
-      setMessage(action === 'save' ? 'Team saved to Supabase.' : action === 'refresh-names' ? 'Qualifier names refreshed. Teams, picks, ranks, and prices were preserved.' : action === 'roster' ? 'Qualifier prices frozen in Supabase.' : action === 'lock' ? 'All teams are locked.' : 'League loaded from Supabase.');
+      setMessage(action === 'save' ? 'Team saved to Supabase.' : action === 'refresh-names' ? `${data.nameRefresh?.changed ?? 0} qualifier names updated. ${data.nameRefresh?.unmatched ?? 0} unmatched. Teams, picks, ranks, and prices preserved.` : action === 'roster' ? 'Qualifier prices frozen in Supabase.' : action === 'lock' ? 'All teams are locked.' : 'League loaded from Supabase.');
     } catch (e) { setMessage((e as Error).message); } finally { setBusy(false); }
   }
   const spend = Object.entries(team.picks ?? {}).reduce((sum, [event, id]) => sum + (league.roster.find(a => a.event === event && a.id === id)?.cost ?? 0), 0);

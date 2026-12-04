@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { fetchRodeoResults } from "../../lib/rodeo-results";
 import { ResultsRodeoClient } from "./results-rodeo-client";
 import { eventCodes, events, mapRodeo, mapWinners, mapResultRounds, mapTopMoneyEarners } from "../../lib/rodeo-data";
 import type { ApiRodeo, ApiRodeoResults, EventCode, EventName } from "../../lib/types";
@@ -14,7 +15,8 @@ type ResultsRodeoRoutePageProps = {
 
 const rodeoApiBaseUrl = "https://d1kfpvgfupbmyo.cloudfront.net/services/pro_rodeo.ashx/";
 
-export const revalidate = 86400;
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function generateMetadata({ params, searchParams }: ResultsRodeoRoutePageProps): Promise<Metadata> {
   const rodeoId = safeRodeoId(params.rodeoId);
@@ -85,11 +87,7 @@ export default async function ResultsRodeoRoutePage({ params, searchParams }: Re
 
 async function fetchResultDetail(rodeoId: number) {
   try {
-    const url = new URL("results", rodeoApiBaseUrl);
-    url.searchParams.set("rodeoid", String(rodeoId));
-    const response = await fetch(url, { next: { revalidate } });
-    if (!response.ok) return null;
-    return (await response.json()) as ApiRodeoResults;
+    return await fetchRodeoResults(rodeoId);
   } catch {
     return null;
   }
@@ -124,7 +122,7 @@ async function fetchResultRodeoSummary(rodeoId: number): Promise<SeoRodeo | null
     url.searchParams.set("circuitId", "");
     url.searchParams.set("combine_results", "true");
     url.searchParams.set("active", "true");
-    const response = await fetch(url, { next: { revalidate } });
+    const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) return null;
     const payload = (await response.json()) as { data?: ApiRodeo[] };
     const row = payload.data?.find((rodeo) => rodeo.RodeoId === rodeoId);

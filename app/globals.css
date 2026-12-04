@@ -5834,7 +5834,7 @@ html[data-theme="dark"] .detail-view-picker button.active {
 
 .tab-items {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   transition:
     grid-template-columns 660ms cubic-bezier(0.19, 1, 0.22, 1),
@@ -8938,3 +8938,16 @@ html[data-theme="dark"] .athlete-profile-hero-scrim {
 .nfr-round-grid .nfr-round { min-width: 0; }
 .nfr-round-grid strong { white-space: normal; }
 .nfr-explainer { font-size: .875rem; opacity: .8; }
+
+/* Keep all five bottom tabs readable beside the mobile search button. */
+@media (max-width: 400px) {
+  .tab-items .tab-button {
+    min-width: 0;
+    padding-right: 2px;
+    padding-left: 2px;
+  }
+
+  .tab-items .tab-button span {
+    font-size: 0.6rem;
+  }
+}

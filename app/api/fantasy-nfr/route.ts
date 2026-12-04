@@ -4,6 +4,7 @@ import { supabasePublicUrl } from '../../lib/supabase-config';
 import { emptyLeague, fantasyDeadline, fantasyEvents, validateTeam, type FantasyAthlete, type FantasyEvent, type FantasyLeague, type FantasyTeam } from '../../lib/fantasy-nfr';
 import type { ApiPosition } from '../../lib/types';
 import { mapPosition } from '../../lib/rodeo-data';
+import { refreshQualifierNames, type QualifierIdentity } from '../../lib/fantasy-qualifiers';
 import { assertAdminUser } from '../../lib/supabase-news';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -52,7 +53,7 @@ async function loadPositions(event: string) {
   const payload = await response.json();
   const positions: ApiPosition[] = Array.isArray(payload) ? payload : payload.data;
   if (!Array.isArray(positions)) throw new Error(`Invalid ${event} standings.`);
-  return positions.map(position => ({ ...mapPosition(position), id: Number(position.ContestantId ?? position.contestant_id ?? position.id) }));
+  return positions.map(position => ({ ...mapPosition(position), id: Number(position.ContestantId ?? position.contestant_id ?? position.id), standingId: Number(position.StandingId ?? position.standing_id ?? position.id) }));
 }
 export async function GET(request: Request) {
   try {
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
     const row = rows[0];
     if (!row) throw new Error('Initialize the fantasy database schema first.');
     if (body.revision !== row.revision) return reply({ error: 'The league changed on another device. Refresh before saving.' }, 409);
+    let nameRefresh: { changed: number; matched: number; unmatched: number } | undefined;
     const state: PrivateLeague = row.state ?? emptyLeague;
     if (body.action !== 'refresh-names' && (state.locked || Date.now() >= Date.parse(fantasyDeadline))) return reply({ error: 'Teams are locked for the 2026 NFR.' }, 423);
     if (body.action === 'roster') {
@@ -86,14 +88,11 @@ export async function POST(request: Request) {
       }))).flat() as FantasyAthlete[];
     } else if (body.action === 'refresh-names') {
       if (!state.roster.length) throw new Error('Load qualifiers first.');
-      const names = new Map<string, string>();
-      await Promise.all(Object.keys(fantasyEvents).map(async event => {
-        for (const athlete of await loadPositions(event)) {
-          if (Number.isSafeInteger(athlete.id) && athlete.id > 0 && athlete.name && athlete.name !== 'Unknown Athlete') names.set(`${event}:${athlete.id}`, athlete.name);
-        }
-      }));
-      // Match by event and stable contestant ID only. Never replace ranks, prices, IDs, or picks.
-      state.roster = state.roster.map(athlete => ({ ...athlete, name: names.get(`${athlete.event}:${athlete.id}`) ?? athlete.name }));
+      const identities: QualifierIdentity[] = (await Promise.all(Object.keys(fantasyEvents).map(async event => (await loadPositions(event)).map(athlete => ({ ...athlete, event }))))).flat();
+      const refreshed = refreshQualifierNames(state.roster, identities);
+      if (!refreshed.matched) throw new Error('No saved qualifier IDs matched the feed. No names or picks were changed.');
+      state.roster = refreshed.roster;
+      nameRefresh = { changed: refreshed.changed, matched: refreshed.matched, unmatched: refreshed.unmatched };
     } else if (body.action === 'save') {
       const current = state.teams.find(t => t.id === body.team?.id);
       if (body.team?.id && !current) throw new Error('Team not found.');
@@ -110,7 +109,7 @@ export async function POST(request: Request) {
     } else throw new Error('Unknown action.');
     const updated = await database(`?id=eq.nfr-2026&revision=eq.${row.revision}`, { method: 'PATCH', body: JSON.stringify({ state, revision: row.revision + 1, updated_at: new Date().toISOString() }) });
     if (!updated.length) return reply({ error: 'Another device saved first. Refresh and try again.' }, 409);
-    const response = reply(publicRow(updated[0], admin, token));
+    const response = reply({ ...publicRow(updated[0], admin, token), nameRefresh });
     if (!existingToken && body.action === 'save') response.cookies.set('nfr_player', token, { httpOnly: true, secure: new URL(request.url).protocol === 'https:', sameSite: 'lax', path: '/api/fantasy-nfr', maxAge: 31536000 });
     return response;
   } catch (e) { return reply({ error: (e as Error).message }, 400); }
