@@ -38,3 +38,9 @@ Validation includes TypeScript, focused leaderboard math tests (ties, rank movem
 The name refresh reports changed and unmatched counts. Legacy barrel-racing picks retain their original IDs and receive a separate `contestantId` for NFR payout matching. The leaderboard, contribution breakdown, and picked-by display all resolve that alias. No SQL migration is required because the field lives within the existing JSON roster. Run `node --test tests/fantasy-qualifiers.test.cjs` for regression coverage.
 
 The NFR average, round results, and projections view uses the same 10-second foreground refresh policy. Background polling does not reset a round the user selected. Regression checks: `node --test tests/live-nfr.test.cjs tests/live-results.test.cjs`.
+
+## Known upstream Round 1 bull-riding payout omission
+
+The NFR feed reported zero for places 1–5 despite valid rides, while places 6–7 carried payouts including ground money. `app/lib/nfr-payouts.ts` supplements only the verified 2026 Round 1 identities, places, and scores. Amounts use the official 2026 payout schedule plus $456.78 ground money per qualified ride; the official recap confirms Hutchings at $34,350.03, and the positive API payouts for places 6/7 corroborate that ground money. Both source URLs are recorded in the module.
+
+The correction is shared by the NFR API and general rodeo detail response, so event tables, fantasy totals, and other result views agree. Positive API amounts always take precedence. No average or future-round payouts are inferred. Corrected rows link to the official report. No database change is required. Regression coverage is in `tests/nfr-payouts.test.cjs`.

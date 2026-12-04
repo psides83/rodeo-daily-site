@@ -10,7 +10,8 @@ function load(file, dependencies = {}) {
   return module.exports;
 }
 const nfr = load('app/lib/nfr.ts');
-const { fetchRodeoResults } = load('app/lib/rodeo-results.ts', { './nfr': nfr });
+const payouts = load('app/lib/nfr-payouts.ts', { './nfr': nfr });
+const { fetchRodeoResults } = load('app/lib/rodeo-results.ts', { './nfr': nfr, './nfr-payouts': payouts });
 const data = load('app/lib/rodeo-data.ts');
 const detail = { RodeoId: nfr.currentNfrRodeoId, Events: { SW: { 1: [{ GoRound: 1, GoRoundLabel: '1', Place: 1, Time: 3.9, Payoff: 30695.76, Contestant: [{ ContestantId: 102086, FirstName: 'Seth', LastName: 'Peterson' }] }] } } };
 test('NFR results use the dedicated feed and preserve round payouts', async () => {

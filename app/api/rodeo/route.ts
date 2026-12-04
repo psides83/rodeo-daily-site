@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { correctNfrPayouts } from "../../lib/nfr-payouts";
 import { nfrFeedUrl } from "../../lib/nfr";
 import { fetchRodeoResults } from "../../lib/rodeo-results";
 
@@ -199,6 +200,7 @@ async function proxy(url: URL, live = false) {
   }
 
   const data = await response.json();
+  if (url.pathname.endsWith("/nfr.ashx/results") && data.data?.data) data.data.data = correctNfrPayouts(data.data.data);
   return NextResponse.json(data, {
     headers: live ? liveHeaders : {
       // Keep browsers checking for updates; Vercel shares each public response for 24 hours.

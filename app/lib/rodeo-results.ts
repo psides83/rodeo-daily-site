@@ -1,3 +1,4 @@
+import { correctNfrPayouts } from "./nfr-payouts";
 import { currentNfrRodeoId, nfrFeedUrl } from "./nfr";
 import type { ApiRodeoResults } from "./types";
 
@@ -21,5 +22,5 @@ export async function fetchRodeoResults(rodeoId: number): Promise<ApiRodeoResult
 
   const detail = payload.data?.data;
   if (!detail?.Events) throw new Error("NFR results unavailable");
-  return { data: [detail] };
+  return { data: [correctNfrPayouts(detail)] };
 }
