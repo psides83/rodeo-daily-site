@@ -858,7 +858,7 @@ export function RodeoDetailView({
           ) : state === "error" ? (
             <EmptyState title="Results Unavailable" subtitle="This rodeo detail feed could not be loaded." icon={CircleDollarSign} />
           ) : rodeo.resultRounds.length > 0 ? (
-            <ResultRoundsList event={event} rounds={rodeo.resultRounds} />
+            <ResultRoundsList key={`${rodeo.id}-${event}`} event={event} rounds={rodeo.resultRounds} />
           ) : rodeo.winners.length > 0 ? (
             <div className="app-card result-round-card">
               <div className="result-round-title">
@@ -962,10 +962,21 @@ function TopMoneyEarnersList({ earners }: { earners: TopMoneyEarner[] }) {
 
 function ResultRoundsList({ event, rounds }: { event: EventName; rounds: RodeoResultRound[] }) {
   const isTeamRoping = event === "Team Roping";
+  const [selectedRoundId, setSelectedRoundId] = useState(rounds[0]?.id ?? "");
+  const selectedRound = rounds.find((round) => round.id === selectedRoundId) ?? rounds[0];
 
   return (
     <div className="result-round-list">
-      {rounds.map((round) => (
+      {rounds.length > 1 && (
+        <SelectChip
+          label="Round / Average"
+          value={selectedRound?.id ?? ""}
+          options={rounds.map((round) => round.id)}
+          optionLabels={Object.fromEntries(rounds.map((round) => [round.id, round.label]))}
+          onChange={setSelectedRoundId}
+        />
+      )}
+      {(selectedRound ? [selectedRound] : []).map((round) => (
         <section className="app-card result-round-card" key={round.id}>
           <div className="result-round-title">
             <strong>{round.label}</strong>
