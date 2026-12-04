@@ -28,12 +28,9 @@ export function ScheduleRodeoClient({ rodeoId, initialRodeo }: ScheduleRodeoClie
 
   useEffect(() => {
     let cancelled = false;
-    let inFlight = false;
-    let loaded = false;
     setState("loading");
     async function loadWinners() {
-      if (!rodeoId || cancelled || inFlight || document.visibilityState === "hidden") return;
-      inFlight = true;
+      if (!rodeoId) return;
       try {
         const query = new URLSearchParams({ resource: "rodeo-results", rodeoId: String(rodeoId), live: "1" });
         const payload = await fetchJson<ApiRodeoResults>(`/api/rodeo?${query}`, { cache: "no-store" });
@@ -41,26 +38,16 @@ export function ScheduleRodeoClient({ rodeoId, initialRodeo }: ScheduleRodeoClie
         const resultRounds = mapResultRounds(payload, eventCodes[event]);
         if (!cancelled) {
           setRodeo((current) => ({ ...current, winners, resultRounds }));
-          loaded = true;
           setState("loaded");
         }
       } catch {
-        if (!cancelled && !loaded) setState("error");
-      } finally {
-        inFlight = false;
+        if (!cancelled) setState("error");
       }
     }
     loadWinners();
-    const timer = window.setInterval(loadWinners, 10000);
-    window.addEventListener("focus", loadWinners);
-    window.addEventListener("online", loadWinners);
-    document.addEventListener("visibilitychange", loadWinners);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", loadWinners);
-      window.removeEventListener("online", loadWinners);
-      document.removeEventListener("visibilitychange", loadWinners);
+
     };
   }, [event, rodeoId]);
 

@@ -36,26 +36,23 @@ test('all NFR API feeds prevent browser and CDN caching on success and failure',
     assert.equal((await api.GET(new Request('https://example.test/api/rodeo?resource=nfr-results'))).headers['CDN-Cache-Control'], 'no-store');
   } finally { global.fetch = original; }
 });
-test('live refresh polls every 10s, resumes immediately, avoids overlaps and cancels on timeout/unmount', async () => {
-  const saved = Object.fromEntries(['window','document','navigator','setInterval','clearInterval','setTimeout','clearTimeout'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis,key)]));
-  const listeners = new Map(); let tick, timeout, effect, cleanup, calls = 0, resolve, signal;
+test('results fetch on mount and manual refresh only, with overlap protection and cancellation', async () => {
+  const saved = Object.fromEntries(['setInterval','setTimeout','clearTimeout'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis,key)]));
+  let timeout, effect, calls = 0, resolve, signal;
   const flush = () => new Promise(setImmediate);
-  const browser = { addEventListener: (key,fn) => listeners.set(key,fn), removeEventListener:key=>listeners.delete(key) };
   try {
-    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{onLine:true}});
-    global.document = { ...browser, visibilityState:'visible' }; global.window = browser;
-    global.setInterval = (fn,delay) => { assert.equal(delay,10000); tick=fn; return 1; };
-    global.clearInterval = () => {tick=null;};
-    global.setTimeout = (fn,delay) => {assert.equal(delay,12000); timeout=fn; return 2;};
-    global.clearTimeout = () => {timeout=null;};
-    const {useLiveRefresh} = load('app/lib/use-live-refresh.ts',{react:{useRef:value=>({current:value}),useCallback:fn=>fn,useEffect:fn=>{effect=fn;}}});
-    const refresh=useLiveRefresh(s=>{calls++;signal=s;return new Promise(r=>{resolve=r;s.addEventListener('abort',r);});});
-    cleanup=effect(); assert.equal(calls,1); tick(); await refresh(); assert.equal(calls,1);
-    resolve();await flush();tick();assert.equal(calls,2);timeout();assert.equal(signal.reason,'timeout');await flush();
-    document.visibilityState='hidden';tick();assert.equal(calls,2);
-    document.visibilityState='visible';navigator.onLine=false;tick();assert.equal(calls,2);
-    navigator.onLine=true;listeners.get('online')();assert.equal(calls,3);resolve();await flush();
-    listeners.get('focus')();assert.equal(calls,4);resolve();await flush();
-    listeners.get('visibilitychange')();assert.equal(calls,5);cleanup();assert(signal.aborted);await flush();assert.equal(tick,null);assert.equal(listeners.size,0);
-  } finally { for (const [key,descriptor] of Object.entries(saved)) {if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];} }
+    global.setInterval = () => { throw new Error('Results must not poll'); };
+    global.setTimeout = (fn,delay) => { assert.equal(delay,12000); timeout=fn; return 2; };
+    global.clearTimeout = () => { timeout=null; };
+    const {useResultsRefresh} = load('app/lib/use-results-refresh.ts', {react:{useRef:value=>({current:value}),useCallback:fn=>fn,useEffect:fn=>{effect=fn;}}});
+    const refresh = useResultsRefresh(s => { calls++; signal=s; return new Promise(r => {resolve=r;s.addEventListener('abort',r);}); });
+    const cleanup=effect(); assert.equal(calls,1);
+    await refresh(); assert.equal(calls,1);
+    resolve(); await flush(); assert.equal(calls,1);
+    const manual=refresh(); assert.equal(calls,2);
+    timeout(); assert.equal(signal.reason,'timeout'); await manual;
+    const next=refresh(); assert.equal(calls,3);
+    cleanup(); assert(signal.aborted); await next;
+    const unmount=effect(); assert.equal(calls,4); resolve(); await flush(); unmount();
+  } finally { for (const [key,descriptor] of Object.entries(saved)) { if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]; } }
 });

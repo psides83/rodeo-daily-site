@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useLiveRefresh } from "../lib/use-live-refresh";
+import { useResultsRefresh } from "../lib/use-results-refresh";
 import { currentNfrRodeoId, currentNfrSeasonLabel, officialNfrUrl } from "../lib/nfr";
 import { mapNfrStandings } from "../lib/rodeo-data";
 import type { ApiNfrStandingsResponse, NfrContestant } from "../lib/types";
@@ -59,7 +59,7 @@ export function NfrStandingsView() {
       if (!signal.aborted || signal.reason === "timeout") setStatus({ key, loading: false, error: true });
     }
   }, [key, event, view]);
-  const refresh = useLiveRefresh(load);
+  const refresh = useResultsRefresh(load);
 
   const standings = view === "Average" && active ? [...active.value as NfrContestant[]].sort((a, b) => ranked(sort === "Average" ? a.averagePlace : a.worldPlace) - ranked(sort === "Average" ? b.averagePlace : b.worldPlace) || a.name.localeCompare(b.name)) : [];
   const projections = view === "Projected World" && active ? [...active.value as Projection[]].sort((a, b) => ranked(a.WhatIfRank) - ranked(b.WhatIfRank) || `${a.LastName}`.localeCompare(`${b.LastName}`)) : [];
@@ -85,7 +85,7 @@ export function NfrStandingsView() {
       </div>
     </section>
     <div className="nfr-feed-status" aria-live="polite" role="status">
-      {active ? <span>{view === "Round Results" ? `Round ${round}` : currentRound > 0 ? `Results through Round ${currentRound}` : "Before Round 1"} · Checked {active.retrieved} · Refreshes every 10 seconds</span> : null}
+      {active ? <span>{view === "Round Results" ? `Round ${round}` : currentRound > 0 ? `Results through Round ${currentRound}` : "Before Round 1"} · Checked {active.retrieved}</span> : null}
       {error ? <p>Couldn’t refresh {view.toLowerCase()}.{active ? " Showing previously retrieved data for this event." : " Please try again."}</p> : null}
     </div>
     {loading && !active ? <div className="app-card nfr-empty" role="status">Loading {view.toLowerCase()}…</div> : !count ? <section className="app-card nfr-empty"><h3>{error ? "NFR feed unavailable" : view === "Round Results" ? `Round ${round} results coming soon` : "Standings coming soon"}</h3><p>{error ? "We couldn’t load the NFR feed. Use Refresh to try again." : "Qualifiers, rankings, and results will appear when the official feed posts them."}</p><a href={officialNfrUrl} target="_blank" rel="noreferrer">Official NFR schedule &amp; details</a></section> : null}

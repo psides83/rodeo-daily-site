@@ -51,17 +51,16 @@ test('results API disables browser and CDN caching', async () => {
   assert.equal(response.headers['CDN-Cache-Control'], 'no-store');
   assert.equal(response.body.data[0], detail);
 });
-test('results poll, recover on focus, avoid overlaps, and stop on unmount', async () => {
+test('results fetch fresh data on each mount without polling or focus listeners', async () => {
   const oldWindow = global.window, oldDocument = global.document;
-  const listeners = new Map(); let tick, cleanup, calls = 0, resolve;
+  let cleanup, calls = 0, resolve;
   const pending = () => new Promise(r => { resolve = r; });
   const effects = [];
   const states = [];
   const browser = {
-    setInterval: (fn, delay) => { assert.equal(delay, 10000); tick = fn; return 1; },
-    clearInterval: id => { assert.equal(id, 1); tick = null; },
-    addEventListener: (name, fn) => listeners.set(name, fn),
-    removeEventListener: name => listeners.delete(name)
+    setInterval: () => { throw new Error('Results must not poll'); },
+    addEventListener: () => { throw new Error('Results must not refresh on focus'); }
+
   };
   global.window = browser;
   global.document = { ...browser, visibilityState: 'visible' };
@@ -77,14 +76,14 @@ test('results poll, recover on focus, avoid overlaps, and stop on unmount', asyn
     ResultsRodeoClient({ rodeoId: 18296, initialRodeo: {}, initialEvent: 'Steer Wrestling', initialResultsLoaded: false, initialTopMoneyEarners: [] });
     cleanup = effects[0]();
     assert.equal(calls, 1);
-    await tick(); assert.equal(calls, 1);
     resolve({ data: [detail] }); await new Promise(setImmediate);
-    const refresh = tick(); assert.equal(calls, 2);
-    resolve({ data: [detail] }); await refresh;
-    global.document.visibilityState = 'hidden'; await tick(); assert.equal(calls, 2);
-    global.document.visibilityState = 'visible'; const focused = listeners.get('focus')(); assert.equal(calls, 3);
-    resolve({ data: [detail] }); await focused;
+    assert.equal(calls, 1);
     assert.equal(states.filter(v => v === 'loading').length, 1);
-    cleanup(); assert.equal(tick, null); assert.equal(listeners.size, 0);
+    cleanup();
+    cleanup = effects[0](); assert.equal(calls, 2);
+    const stateCount = states.length;
+    cleanup(); resolve({ data: [detail] }); await new Promise(setImmediate);
+    assert.equal(states.length, stateCount);
+
   } finally { global.window = oldWindow; global.document = oldDocument; }
 });

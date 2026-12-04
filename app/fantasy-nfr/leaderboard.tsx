@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Award, ChevronDown, Clock3, RefreshCw, Search, Trophy, TrendingUp, Users } from 'lucide-react';
 import { fantasyEarnings, fantasyEvents, fantasyMoney as money, type FantasyLeague, type FantasyPerformance, type FantasyTeam } from '../lib/fantasy-nfr';
-import { useLiveRefresh } from '../lib/use-live-refresh';
+import { useResultsRefresh } from '../lib/use-results-refresh';
 import { currentNfrRodeoId } from '../lib/nfr';
 import { buildLeaderboard, type ResultEvents, periodHasResults, scoreTeam } from '../lib/fantasy-leaderboard';
 import styles from './leaderboard.module.css';
@@ -31,7 +31,7 @@ export default function Leaderboard({ league, editableTeamIds = [], locked, onEd
     } catch { if (!signal.aborted || signal.reason === 'timeout') setError(true); }
     finally { if (!signal.aborted || signal.reason === 'timeout') setLoading(false); }
   }, []);
-  const refresh = useLiveRefresh(load);
+  const refresh = useResultsRefresh(load);
   const data = results ?? {};
   const rows = useMemo(() => buildLeaderboard(league.teams, results ?? {}, period, league.roster), [league.teams, league.roster, results, period]);
   const ready = periodHasResults(data, period);
@@ -48,7 +48,7 @@ export default function Leaderboard({ league, editableTeamIds = [], locked, onEd
   const winningNames = (list: typeof rows) => list.length ? list.filter(row => row.cents === list[0].cents).map(row => row.team.name).join(' / ') : '—';
   return <section className={styles.dashboard} aria-label="Fantasy results and leaderboard">
     <div className={styles.titleRow}><div><span className={styles.eyebrow}>THE RACE TO ROUND TEN</span><h2>League central</h2><p>{latestLabel} · Posted NFR earnings</p></div><button type="button" className={styles.refresh} disabled={loading} onClick={() => void refresh()}><RefreshCw size={16} className={loading ? styles.spinning : ''} />{loading ? 'Refreshing' : 'Refresh results'}</button></div>
-    <div className={styles.status} role="status" aria-live="polite"><Clock3 size={15} /><span>{error ? `Couldn’t refresh results.${results ? ' Showing the last successful fetch.' : ' Try again shortly.'}` : retrieved ? `Last checked ${retrieved} · Checks every 10 seconds while this page is visible` : 'Loading official payouts…'}</span></div>
+    <div className={styles.status} role="status" aria-live="polite"><Clock3 size={15} /><span>{error ? `Couldn’t refresh results.${results ? ' Showing the last successful fetch.' : ' Try again shortly.'}` : retrieved ? `Last checked ${retrieved}` : 'Loading official payouts…'}</span></div>
     <div className={styles.highlights}>
       <article className={styles.leaderCard}><Trophy size={24} /><span>{periodLabel.toUpperCase()} LEADER</span><h3>{leader ? winningNames(rows) : 'The race is on'}</h3><strong>{leader ? money(leader.cents / 100) : 'Awaiting payouts'}</strong><p>{leader ? rows.filter(row => row.cents === leader.cents).length > 1 ? 'Tied for the lead' : 'Top of the leaderboard' : 'Standings appear as results are posted'}</p></article>
       <article className={styles.highlight}><TrendingUp size={22} /><span>LATEST ROUND LEADER</span><h3>{roundLeader ? winningNames(latestRows) : 'Up next'}</h3><strong>{roundLeader ? money(roundLeader.cents / 100) : '—'}</strong><p>{latestLabel}{latest > 0 ? ' · posted earnings' : ''}</p></article>
