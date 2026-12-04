@@ -1,12 +1,12 @@
 # Personal 2026 NFR fantasy league
 
-The unlisted route is `/fantasy-nfr`. It has no incoming navigation or sitemap links and carries noindex metadata. The route shell is reachable without authentication; all league data and mutations require the shared access key. Names and picks never go to browser local storage.
+The unlisted route is `/fantasy-nfr`. It has no incoming navigation or sitemap links and carries noindex metadata. The route shell is reachable without authentication; all league data and mutations require an existing admin Supabase session, verified using the same admin email allowlist as the news editor. Names and picks never go to browser local storage.
 
 ## Supabase setup
 
 1. Run `supabase/fantasy-nfr-schema.sql` in the existing Supabase project's SQL editor. This enables RLS with no public policies and revokes anon/authenticated access.
-2. Set `SUPABASE_SERVICE_ROLE_KEY` and `FANTASY_ADMIN_KEY` in server environment variables. The access key must have at least 24 characters. Never prefix either key with `NEXT_PUBLIC_`. Set `NEXT_PUBLIC_SUPABASE_URL` to the same project as the service role key.
-3. Restart the server or redeploy. Open `/fantasy-nfr` and enter the shared key. It is held in memory for the tab's lifetime; reload requires entering it again.
+2. Reuse the existing admin configuration: `SUPABASE_SERVICE_ROLE_KEY` and `NEWS_ADMIN_EMAILS`. Never prefix the service role key with `NEXT_PUBLIC_`. No fantasy-specific key is needed. Set `NEXT_PUBLIC_SUPABASE_URL` to the same project as the service role key.
+3. Restart the server or redeploy. Open `/fantasy-nfr`. An existing news admin session is reused automatically. Otherwise sign in with the same admin email and password. The page uses the existing `/api/admin/news/login` endpoint and `rodeodaily.newsAdminToken` session storage key. Expired or unauthorized sessions are cleared and require signing in again. Sign-out also clears the shared news admin session.
 4. Load and freeze qualifiers before Round 1, then save named teams. All eight events must return fifteen distinct contestants/ranks before the snapshot can be saved. Confirm the feed matches the final pre-NFR standings; contestant prices cannot be changed from the UI after freezing.
 
 ## Game behavior
@@ -17,7 +17,7 @@ Server enforces lock at December 3, 2026, 5:45 p.m. America/Los_Angeles (`2026-1
 
 Leaderboard refresh reads the existing NFR results proxy. Scores sum each selected athlete's posted Payoff in round groups 1–10 and explicit average groups 0/average/avg. Team roping pays each selected contestant their reported payout. Season earnings, qualification bonuses, and summary groups are excluded. Equal totals share rank. Missing results are not fabricated. The existing proxy's CDN caching policy controls freshness; the retrieved time is not a guarantee that upstream results are final. Verify the actual average group key against the feed when payouts are posted.
 
-Supabase uses revision-filtered updates to avoid overwriting another device's changes. A conflict requires refreshing before saving. The service role key stays server-side; the shared key grants all league editing access and should be shared only with the league operator.
+Supabase uses revision-filtered updates to avoid overwriting another device's changes. A conflict requires refreshing before saving. The service role key stays server-side; every league read and write verifies the Supabase token and existing `NEWS_ADMIN_EMAILS` allowlist server-side.
 
 ## Verification
 

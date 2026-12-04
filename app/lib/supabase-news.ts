@@ -432,7 +432,7 @@ function baseNewsAdminDiagnostics(): NewsAdminDiagnostics {
   };
 }
 
-async function assertAdminUser(accessToken: string) {
+export async function assertAdminUser(accessToken: string) {
   if (!supabaseAdminConfigured()) {
     throw new Error("Supabase admin environment variables are not configured.");
   }

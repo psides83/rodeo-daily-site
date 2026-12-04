@@ -1,9 +1,10 @@
-import { timingSafeEqual, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { supabasePublicUrl } from '../../lib/supabase-config';
 import { emptyLeague, fantasyDeadline, fantasyEvents, validateTeam, type FantasyAthlete, type FantasyEvent, type FantasyLeague, type FantasyTeam } from '../../lib/fantasy-nfr';
 import type { ApiPosition } from '../../lib/types';
 import { mapPosition } from '../../lib/rodeo-data';
+import { assertAdminUser } from '../../lib/supabase-news';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 function reply(data: unknown, status = 200) { return NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' } }); }
@@ -14,15 +15,20 @@ async function database(path: string, init: RequestInit = {}) {
   if (!response.ok) throw new Error('Supabase storage unavailable. Check the fantasy schema and server configuration.');
   return response.json();
 }
-function authorized(request: Request) {
-  const expected = process.env.FANTASY_ADMIN_KEY ?? '';
-  const received = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-  const expectedBytes = Buffer.from(expected);
-  const receivedBytes = Buffer.from(received);
-  return expected.length >= 24 && receivedBytes.length === expectedBytes.length && timingSafeEqual(expectedBytes, receivedBytes);
+async function authorize(request: Request) {
+  const header = request.headers.get('authorization') ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) return reply({ error: 'Admin login required.' }, 401);
+  try {
+    await assertAdminUser(token);
+    return null;
+  } catch {
+    return reply({ error: 'Admin session expired or access denied. Sign in with an existing admin account.' }, 403);
+  }
 }
 export async function GET(request: Request) {
-  if (!authorized(request)) return reply({ error: 'Enter the shared fantasy access key. The server key must contain at least 24 characters.' }, 401);
+  const denied = await authorize(request);
+  if (denied) return denied;
   try {
     const rows = await database('?id=eq.nfr-2026&select=*');
     if (!rows.length) throw new Error('Initialize the league with supabase/fantasy-nfr-schema.sql.');
@@ -30,7 +36,8 @@ export async function GET(request: Request) {
   } catch (e) { return reply({ error: (e as Error).message }, 503); }
 }
 export async function POST(request: Request) {
-  if (!authorized(request)) return reply({ error: 'Access key required.' }, 401);
+  const denied = await authorize(request);
+  if (denied) return denied;
   if (request.headers.get('origin') !== new URL(request.url).origin) return reply({ error: 'Invalid request origin.' }, 403);
   try {
     if (Number(request.headers.get('content-length')) > 20000) return reply({ error: 'Request too large.' }, 413);
