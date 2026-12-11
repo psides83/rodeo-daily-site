@@ -2,10 +2,12 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { Award, ChevronDown, Clock3, RefreshCw, Search, Trophy, TrendingUp, Users } from 'lucide-react';
-import { fantasyEarnings, fantasyEvents, fantasyMoney as money, type FantasyLeague, type FantasyPerformance, type FantasyTeam } from '../lib/fantasy-nfr';
+import { fantasyEarnings, fantasyEvents, fantasyMoney as money, type FantasyLeague, type FantasyTeam } from '../lib/fantasy-nfr';
 import { useResultsRefresh } from '../lib/use-results-refresh';
 import { currentNfrRodeoId } from '../lib/nfr';
 import { buildLeaderboard, type ResultEvents, periodHasResults, scoreTeam } from '../lib/fantasy-leaderboard';
+import { fantasyEventResults } from '../lib/fantasy-event-results';
+import type { ApiNfrContestant } from '../lib/types';
 import styles from './leaderboard.module.css';
 
 export default function Leaderboard({ league, editableTeamIds = [], locked, onEdit }: { league: FantasyLeague; editableTeamIds?: string[]; locked: boolean; onEdit: (team: FantasyTeam) => void }) {
@@ -18,6 +20,8 @@ export default function Leaderboard({ league, editableTeamIds = [], locked, onEd
   const [query, setQuery] = useState('');
   const [mine, setMine] = useState(false);
   const [view, setView] = useState('standings');
+  const [averages, setAverages] = useState<Record<string, ApiNfrContestant[]>>({});
+  const [averageError, setAverageError] = useState(false);
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     try {
@@ -31,7 +35,20 @@ export default function Leaderboard({ league, editableTeamIds = [], locked, onEd
     } catch { if (!signal.aborted || signal.reason === 'timeout') setError(true); }
     finally { if (!signal.aborted || signal.reason === 'timeout') setLoading(false); }
   }, []);
-  const refresh = useResultsRefresh(load);
+  const refreshResults = useResultsRefresh(load);
+  const loadAverages = useCallback(async (signal: AbortSignal) => {
+    if (view !== 'results' || period !== '0') return;
+    try {
+      const response = await fetch(`/api/rodeo?${new URLSearchParams({ resource: 'nfr-standings', event, _fresh: String(Date.now()) })}`, { cache: 'no-store', signal });
+      const payload = await response.json();
+      if (!response.ok || payload.error || !Array.isArray(payload.data?.data)) throw new Error('Unavailable');
+      if (signal.aborted) return;
+      setAverages(previous => ({ ...previous, [event]: payload.data.data }));
+      setAverageError(false);
+    } catch { if (!signal.aborted || signal.reason === 'timeout') setAverageError(true); }
+  }, [event, period, view]);
+  const refreshAverages = useResultsRefresh(loadAverages);
+  const refresh = () => Promise.all([refreshResults(), refreshAverages()]);
   const data = results ?? {};
   const rows = useMemo(() => buildLeaderboard(league.teams, results ?? {}, period, league.roster), [league.teams, league.roster, results, period]);
   const ready = periodHasResults(data, period);
@@ -43,7 +60,7 @@ export default function Leaderboard({ league, editableTeamIds = [], locked, onEd
   const latestLabel = latest ? `Round ${latest}` : 'Before Round 1';
   const periodLabel = period === 'all' ? 'Overall' : period === '0' ? 'Average' : `Round ${period}`;
   const totals = fantasyEarnings(data, period);
-  const eventRows: FantasyPerformance[] = Object.entries(data[event] ?? {}).filter(([key]) => period === 'all' ? /^(0|average|avg|10|[1-9])$/i.test(key) : period === '0' ? /^(0|average|avg)$/i.test(key) : key === period).flatMap(([key, values]) => values.map(value => ({ ...value, periodLabel: /^(0|average|avg)$/i.test(key) ? 'Average' : `Round ${key}` }))).sort((a,b) => (Number(b.Payoff) || 0) - (Number(a.Payoff) || 0));
+  const eventRows = fantasyEventResults(data, event, period, league.roster, averages[event]);
   const eventPosted = eventRows.length > 0;
   const winningNames = (list: typeof rows) => list.length ? list.filter(row => row.cents === list[0].cents).map(row => row.team.name).join(' / ') : '—';
   return <section className={styles.dashboard} aria-label="Fantasy results and leaderboard">
@@ -71,7 +88,7 @@ export default function Leaderboard({ league, editableTeamIds = [], locked, onEd
             </div></details>;
         })}
         <p className={styles.explainer}>Equal totals share a place. Movement compares cumulative standings before and after the selected round; overall uses the latest posted round. Payouts may still be incomplete.</p>
-      </> : <><div className={styles.eventFilter}><label>Event<select value={event} onChange={e => setEvent(e.target.value)}>{Object.entries(fantasyEvents).filter(([key]) => key !== 'TRHL').map(([key, label]) => <option key={key} value={key === 'TRHD' ? 'TR' : key}>{key === 'TRHD' ? 'Team Roping' : label}</option>)}</select></label><p>Official performances and payouts for {periodLabel.toLowerCase()}.</p></div>{!eventPosted ? <div className={styles.empty}><Clock3 size={30} /><h3>{error ? 'Results unavailable' : 'Results to come'}</h3><p>Posted results for this event and period will appear here.</p></div> : <div className={styles.tableWrap}><table><thead><tr><th>Place</th><th>Contestant</th><th>Round</th><th>Score / time</th><th>Payout</th><th>Picked by</th></tr></thead><tbody>{eventRows.map((performance, i) => { const ids = (performance.Contestant ?? []).map(a => Number(a.ContestantId)); const selected = league.teams.filter(t => event === 'TR' ? ['TRHD', 'TRHL'].some(code => ids.includes(league.roster.find(a => a.event === code && a.id === t.picks[code as keyof typeof fantasyEvents])?.contestantId ?? t.picks[code as keyof typeof fantasyEvents])) : ids.includes(league.roster.find(a => a.event === event && a.id === t.picks[event as keyof typeof fantasyEvents])?.contestantId ?? t.picks[event as keyof typeof fantasyEvents])); return <tr key={i}><td>{Number(performance.Place) > 0 ? performance.Place : '—'}</td><td><strong>{(performance.Contestant ?? []).map(a => { const athlete = league.roster.find(p => (p.contestantId ?? p.id) === Number(a.ContestantId) && (event === 'TR' ? p.event.startsWith('TR') : p.event === event)); return athlete?.name ?? (`${a.FirstName ?? ''} ${a.LastName ?? ''}`.trim() || 'Unknown contestant'); }).join(' / ')}</strong></td><td>{performance.periodLabel}</td><td>{Number(performance.Score) > 0 ? `${performance.Score} pts` : Number(performance.Time) > 0 ? `${performance.Time} s` : '—'}</td><td className={styles.payout}>{money(Number(performance.Payoff) || 0)}{performance.PayoffSourceUrl && <small className={styles.correction}><a href={performance.PayoffSourceUrl} target="_blank" rel="noreferrer">Verified correction</a></small>}</td><td>{selected.length ? <ul className={styles.pickedTeams}>{selected.map(t => <li key={t.id}>{t.name}</li>)}</ul> : <span className={styles.noPicks}>No teams</span>}</td></tr>; })}</tbody></table></div>}</>}
+      </> : <><div className={styles.eventFilter}><label>Event<select value={event} onChange={e => setEvent(e.target.value)}>{Object.entries(fantasyEvents).filter(([key]) => key !== 'TRHL').map(([key, label]) => <option key={key} value={key === 'TRHD' ? 'TR' : key}>{key === 'TRHD' ? 'Team Roping' : label}</option>)}</select></label><p>{period === 'all' ? 'Total NFR money won per contestant, including posted round and average payouts.' : `Official performances and payouts for ${periodLabel.toLowerCase()}.`}{averageError && period === '0' ? ' Average standings could not refresh; showing available results and saved qualifiers.' : ''}</p></div>{!eventPosted ? <div className={styles.empty}><Clock3 size={30} /><h3>{error ? 'Results unavailable' : 'Results to come'}</h3><p>Posted results for this event and period will appear here.</p></div> : <div className={styles.tableWrap}><table><thead><tr><th>Place</th><th>Contestant</th><th>{period === 'all' ? 'Round earnings' : 'Round'}</th><th>{period === 'all' ? 'Average earnings' : 'Score / time'}</th><th>{period === 'all' ? 'Total won' : 'Payout'}</th><th>Picked by</th></tr></thead><tbody>{eventRows.map((performance, i) => { const ids = (performance.Contestant ?? []).map(a => Number(a.ContestantId)); const selected = league.teams.filter(t => event === 'TR' ? ['TRHD', 'TRHL'].some(code => ids.includes(league.roster.find(a => a.event === code && a.id === t.picks[code as keyof typeof fantasyEvents])?.contestantId ?? t.picks[code as keyof typeof fantasyEvents])) : ids.includes(league.roster.find(a => a.event === event && a.id === t.picks[event as keyof typeof fantasyEvents])?.contestantId ?? t.picks[event as keyof typeof fantasyEvents])); return <tr key={i}><td>{Number(performance.Place) > 0 ? performance.Place : '—'}</td><td><strong>{(performance.Contestant ?? []).map(a => { const athlete = league.roster.find(p => (p.contestantId ?? p.id) === Number(a.ContestantId) && (event === 'TR' ? p.event.startsWith('TR') : p.event === event)); return athlete?.name ?? (`${a.FirstName ?? ''} ${a.LastName ?? ''}`.trim() || 'Unknown contestant'); }).join(' / ')}</strong></td><td>{period === 'all' ? money(performance.roundEarnings ?? 0) : performance.periodLabel}</td><td>{period === 'all' ? money(performance.averageEarnings ?? 0) : performance.averageDisplay ?? (performance.missingResult ? 'Average not posted' : Number(performance.Score) > 0 ? `${performance.Score} pts` : Number(performance.Time) > 0 ? `${performance.Time} s` : '—')}</td><td className={styles.payout}>{performance.missingResult ? 'Pending' : money(Number(performance.Payoff) || 0)}{performance.PayoffSourceUrl && <small className={styles.correction}><a href={performance.PayoffSourceUrl} target="_blank" rel="noreferrer">Verified correction</a></small>}</td><td>{selected.length ? <ul className={styles.pickedTeams}>{selected.map(t => <li key={t.id}>{t.name}</li>)}</ul> : <span className={styles.noPicks}>No teams</span>}</td></tr>; })}</tbody></table></div>}</>}
     </div><p className={styles.footer}>Scoring uses posted round and average prize money, with sourced corrections where the feed omits a verified payout. Feed updates can lag official results. Missing payouts are shown as pending until the event posts.</p>
   </section>;
 }
